@@ -23,6 +23,7 @@ This app supports multiple users with separate progress. User accounts are admin
 - Lets you review, mark as remembered, or mark as forgotten
 - Saves progress in per-user JSON files
 - Pronunciation button for each word
+- Shows up to three example sentences for each word
 
 ## Admin Setup
 1. Set an admin password environment variable before running the app:
