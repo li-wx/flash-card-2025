@@ -8,7 +8,10 @@
         .card { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px #ccc; width: 400px; margin: 40px auto; padding: 32px; text-align: center; }
         .word { font-size: 2em; margin-bottom: 16px; }
         .definition { font-size: 1.2em; color: #333; margin: 24px 0; }
-    button { display: block; width: 100%; margin: 24px 0; padding: 10px 24px; font-size: 1em; border-radius: 6px; border: none; background: #1976d2; color: #fff; cursor: pointer; box-sizing: border-box; }
+        .sentences { font-size: 1.05em; color: #333; margin: 16px 0 24px; text-align: left; }
+        .sentences ul { margin: 0; padding-left: 24px; }
+        .sentences li { margin-bottom: 10px; }
+        button { display: block; width: 100%; margin: 24px 0; padding: 10px 24px; font-size: 1em; border-radius: 6px; border: none; background: #1976d2; color: #fff; cursor: pointer; box-sizing: border-box; }
         button:hover { background: #1565c0; }
         .msg { margin: 16px 0; color: #388e3c; font-weight: bold; }
     </style>
@@ -28,6 +31,11 @@
         <button onclick="playPronunciation()">🔊 Pronounce</button>
         <div class="definition" id="definition" style="display:none;">{{ word.definition }}</div>
         <button onclick="showDefinition()">Show Definition</button>
+        <div class="sentences" id="sentences" style="display:none;">
+            <strong>Used in sentences:</strong>
+            <ul id="sentence-list"></ul>
+        </div>
+        <button id="sentences-toggle" onclick="showSentences()">Show the word in sentences</button>
         <div style="margin-top:24px;">
             <button onclick="review('A')">A) I don’t need to review</button>
             <button onclick="review('B')">B) I remember</button>
@@ -51,6 +59,48 @@
             const showing = statsDiv.style.display === 'block';
             statsDiv.style.display = showing ? 'none' : 'block';
             button.innerText = showing ? 'Show Statistics' : 'Hide Statistics';
+        }
+        function showSentences() {
+            const sentencesDiv = document.getElementById('sentences');
+            const button = document.getElementById('sentences-toggle');
+            if (sentencesDiv.style.display === 'block') {
+                sentencesDiv.style.display = 'none';
+                button.innerText = 'Show the word in sentences';
+                return;
+            }
+
+            const word = document.getElementById('word').innerText;
+            const sentenceList = document.getElementById('sentence-list');
+            button.disabled = true;
+            button.innerText = 'Loading sentences...';
+
+            fetch('/sentences', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ word })
+            })
+            .then(r => r.json())
+            .then(data => {
+                sentenceList.replaceChildren();
+                data.sentences.forEach(sentence => {
+                    const item = document.createElement('li');
+                    item.textContent = sentence;
+                    sentenceList.appendChild(item);
+                });
+                sentencesDiv.style.display = 'block';
+                button.innerText = 'Hide sentences';
+            })
+            .catch(() => {
+                sentenceList.replaceChildren();
+                const item = document.createElement('li');
+                item.textContent = 'Example sentences are unavailable right now.';
+                sentenceList.appendChild(item);
+                sentencesDiv.style.display = 'block';
+                button.innerText = 'Hide sentences';
+            })
+            .finally(() => {
+                button.disabled = false;
+            });
         }
         function review(action) {
             const word = document.getElementById('word').innerText;

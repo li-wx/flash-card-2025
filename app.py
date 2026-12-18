@@ -7,6 +7,11 @@ from datetime import datetime
 import math
 from pathlib import Path
 import shutil
+import urllib.error
+import urllib.parse
+import urllib.request
+from functools import lru_cache
+from http.client import HTTPException
 
 app = Flask(__name__)
 app.secret_key = 'replace-this-with-a-secret-key'
@@ -93,6 +98,41 @@ def estimate_words_learned(words):
 def pick_word(words):
     return min(words, key=lambda w: abs(w['M'] - 1))
 
+
+@lru_cache(maxsize=128)
+def get_example_sentences(word):
+    url = 'https://api.dictionaryapi.dev/api/v2/entries/en/' + urllib.parse.quote(word)
+    request = urllib.request.Request(url, headers={'User-Agent': 'FlashcardApp/1.0'})
+
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            entries = json.loads(response.read().decode('utf-8'))
+    except (urllib.error.URLError, OSError, TimeoutError, HTTPException, UnicodeDecodeError, json.JSONDecodeError):
+        entries = []
+
+    sentences = []
+    seen = set()
+    for entry in entries:
+        for meaning in entry.get('meanings', []):
+            for definition in meaning.get('definitions', []):
+                example = definition.get('example')
+                if example:
+                    normalized = ' '.join(example.split())
+                    if normalized not in seen:
+                        sentences.append(normalized)
+                        seen.add(normalized)
+                if len(sentences) >= 3:
+                    return sentences
+
+    if sentences:
+        return sentences
+
+    return [
+        f"The word '{word}' appeared in the reading.",
+        f"I used '{word}' to describe the idea.",
+        f"Can you use '{word}' in a sentence?",
+    ]
+
 @app.route('/')
 def index():
     # Load progress or initialize
@@ -145,6 +185,15 @@ def review():
     words = calculate_memory(progress)
     next_word = pick_word(words)
     return jsonify({'msg': msg, 'word': next_word})
+
+
+@app.route('/sentences', methods=['POST'])
+def sentences():
+    data = request.get_json(silent=True) or {}
+    word = str(data.get('word', '')).strip()
+    if not word:
+        return jsonify({'sentences': [], 'error': 'Word is required'}), 400
+    return jsonify({'sentences': get_example_sentences(word)})
 
 if __name__ == '__main__':
     app.run(debug=True)
