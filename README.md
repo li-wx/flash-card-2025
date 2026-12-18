@@ -20,7 +20,7 @@ A simple Flask web app for spaced repetition flashcards using a CSV word list. T
 - Lets you review, mark as remembered, or mark as forgotten
 - Saves your progress in `progress.json`
 - Pronunciation button for each word
-- Shows up to three example sentences for each word
+- Shows up to three English example sentences from Tatoeba with contributor and license attribution
 
 ## Progress Storage
 - Local development: progress is saved to `progress.json` in the project folder.
