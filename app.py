@@ -182,37 +182,54 @@ def pick_word(words):
 
 @lru_cache(maxsize=128)
 def get_example_sentences(word):
-    url = 'https://api.dictionaryapi.dev/api/v2/entries/en/' + urllib.parse.quote(word)
-    request = urllib.request.Request(url, headers={'User-Agent': 'FlashcardApp/1.0'})
+    params = urllib.parse.urlencode({
+        'lang': 'eng',
+        'q': word,
+        'sort': 'relevance',
+        'is_unapproved': 'no',
+        'is_orphan': 'no',
+        'limit': 5,
+    })
+    request = urllib.request.Request(
+        f'https://api.tatoeba.org/unstable/sentences?{params}',
+        headers={'User-Agent': 'FlashcardApp/1.0'},
+    )
 
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
-            entries = json.loads(response.read().decode('utf-8'))
-    except (urllib.error.URLError, OSError, TimeoutError, HTTPException, UnicodeDecodeError, json.JSONDecodeError):
-        entries = []
+            payload = json.loads(response.read().decode('utf-8'))
+    except (urllib.error.URLError, OSError, TimeoutError, HTTPException, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ExampleSentenceLookupError('Tatoeba could not be reached.') from error
+
+    if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
+        raise ExampleSentenceLookupError('Tatoeba returned an invalid response.')
 
     sentences = []
     seen = set()
-    for entry in entries:
-        for meaning in entry.get('meanings', []):
-            for definition in meaning.get('definitions', []):
-                example = definition.get('example')
-                if example:
-                    normalized = ' '.join(example.split())
-                    if normalized not in seen:
-                        sentences.append(normalized)
-                        seen.add(normalized)
-                if len(sentences) >= 3:
-                    return sentences
+    for entry in payload['data']:
+        if not isinstance(entry, dict):
+            continue
+        text = entry.get('text')
+        sentence_id = entry.get('id')
+        if not isinstance(text, str) or not text.strip() or not isinstance(sentence_id, int):
+            continue
+        normalized = ' '.join(text.split())
+        if normalized in seen:
+            continue
+        sentences.append({
+            'text': normalized,
+            'id': sentence_id,
+            'owner': entry.get('owner') or 'Tatoeba contributor',
+            'license': entry.get('license') or 'License details on Tatoeba',
+        })
+        seen.add(normalized)
+        if len(sentences) >= 3:
+            break
+    return sentences
 
-    if sentences:
-        return sentences
 
-    return [
-        f"The word '{word}' appeared in the reading.",
-        f"I used '{word}' to describe the idea.",
-        f"Can you use '{word}' in a sentence?",
-    ]
+class ExampleSentenceLookupError(Exception):
+    pass
 
 
 @app.route('/')
@@ -388,7 +405,11 @@ def sentences():
     word = str(data.get('word', '')).strip()
     if not word:
         return jsonify({'sentences': [], 'error': 'Word is required'}), 400
-    return jsonify({'sentences': get_example_sentences(word)})
+    try:
+        return jsonify({'sentences': get_example_sentences(word)})
+    except ExampleSentenceLookupError as error:
+        app.logger.warning('Tatoeba sentence lookup failed: %s', error)
+        return jsonify({'sentences': [], 'error': 'Unable to retrieve Tatoeba examples right now.'}), 502
 
 
 if __name__ == '__main__':

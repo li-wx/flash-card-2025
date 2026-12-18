@@ -88,12 +88,30 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ word })
             })
-            .then(r => r.json())
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Unable to retrieve examples.');
+                }
+                return data;
+            })
             .then(data => {
                 sentenceList.replaceChildren();
+                if (data.sentences.length === 0) {
+                    const item = document.createElement('li');
+                    item.textContent = 'No Tatoeba examples found for this word.';
+                    sentenceList.appendChild(item);
+                }
                 data.sentences.forEach(sentence => {
                     const item = document.createElement('li');
-                    item.textContent = sentence;
+                    const text = document.createElement('div');
+                    text.textContent = sentence.text;
+                    const attribution = document.createElement('a');
+                    attribution.href = `https://tatoeba.org/en/sentences/show/${sentence.id}`;
+                    attribution.target = '_blank';
+                    attribution.rel = 'noopener noreferrer';
+                    attribution.textContent = `Tatoeba · ${sentence.owner} · ${sentence.license}`;
+                    item.append(text, attribution);
                     sentenceList.appendChild(item);
                 });
                 sentencesDiv.style.display = 'block';
@@ -102,7 +120,7 @@
             .catch(() => {
                 sentenceList.replaceChildren();
                 const item = document.createElement('li');
-                item.textContent = 'Example sentences are unavailable right now.';
+                item.textContent = 'Could not retrieve Tatoeba examples right now. Please try again.';
                 sentenceList.appendChild(item);
                 sentencesDiv.style.display = 'block';
                 button.innerText = 'Hide sentences';
